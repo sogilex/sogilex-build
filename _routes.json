@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "include": [
+    "/README.md",
+    "/docs/*",
+    "/supabase/*",
+    "/worker/*",
+    "/functions/*",
+    "/_config.yml",
+    "/_headers",
+    "/_routes.json"
+  ],
+  "exclude": []
+}
