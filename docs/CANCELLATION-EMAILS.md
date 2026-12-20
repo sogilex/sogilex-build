@@ -139,7 +139,8 @@ Sogilex
   (their cancellation doesn't go through Stripe self-serve).
 - **Deletion rule: DECIDED 2026-12-20 (owner): 90 days.** An account whose paid plan has ended is deleted 90 days
   after the plan ends; signing in starts the 90 days again. Warnings 30 and 7 days before (email 4); choosing a plan
-  stops it. Still open: whether free accounts that never paid follow the same rule. Before turning deletion on:
+  stops it. Free accounts that never paid: NOT deleted (owner, 12-20); they stay as the privacy policy says today. The job picks
+  accounts by a paid subscription that ended (subscriptions row 'canceled'), not by the plan they fell back to. Before turning deletion on:
   (a) privacy policy says it (draft: "If your paid plan ends and you don't sign in for 90 days, we delete your
   account and everything in it. We email you 30 days and 7 days before."), with the lawyer's read at switch-over;
   (b) the Invoices export and Download everything exist, so the warnings can point to them.
