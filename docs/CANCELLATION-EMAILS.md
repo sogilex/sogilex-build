@@ -13,11 +13,13 @@ someone cancels, they get everything they need to leave while their account stil
 |---|---|---|
 | 1 | Right after they cancel | `cancel_at` goes from empty to a date (Stripe webhook in `billing`) |
 | 2 | 7 days before the plan ends | Daily job: plans whose `cancel_at` is 6 to 7 days away, reminder not sent yet |
-| 3 | When they ask to delete the account | Not an email: a "Download your files first" step in the delete screen |
+| 3 | The day the plan ends | Stripe's `customer.subscription.deleted` (status becomes `canceled`) in `billing` |
+| 4 | 30 days, then 7 days, before files are deleted forever | Daily job, **only once a deletion rule exists** (see Decisions) |
+| 5 | When they ask to delete the account | Not an email: a "Download your files first" step in the delete screen |
 | - | Always | A "Download everything" button on Your account (doesn't exist yet) |
 
 Rules: send from `Sogilex <hello@mail.sogilex.com>` through Resend (same key as `message-email`). Send each email once
-per cancellation (store `cancel_email_sent_at`, `cancel_reminder_sent_at`). If they keep the plan before it ends
+per cancellation (store `cancel_email_sent_at`, `cancel_reminder_sent_at`, `ended_email_sent_at`; deletion warnings in their own columns). If they keep the plan before it ends
 (`cancel_at` back to empty), send nothing more. Links, not attachments: a site with photos can be too big for email.
 The domain section only appears if they have a row in `custom_domains`.
 
@@ -81,21 +83,71 @@ Want to keep it? Keep your plan in Manage billing: [LINK: build.sogilex.com/acco
 
 Sogilex
 
+## Email 3: the day the plan ends
+
+**Subject:** Your Sogilex website is offline now
+
+Hi [FIRST NAME, or "there"],
+
+Your [PLAN NAME] plan ended today. Your website at [SITE ADDRESS] and your online menu now show "not available right
+now", and printed QR codes no longer open your menu.
+
+**Nothing is deleted.** Your website, menus, flyers, posts and invoices are still in your account. Sign in any time to
+download them: [LINK: build.sogilex.com]
+
+[ONLY IF OWN WEB ADDRESS] If [HOSTNAME] still points to `domains.sogilex.net`, change it to your new host or delete
+that record now. [/ONLY IF]
+
+Want it back? Choose a plan and everything comes straight back, with nothing to redo: [LINK: build.sogilex.com/checkout/]
+
+[ONLY ONCE A DELETION RULE EXISTS] We keep your files for [RETENTION PERIOD] after your plan ends. We'll email you
+before anything is deleted. [/ONLY ONCE]
+
+Sogilex
+
+## Email 4: before files are deleted forever (30 days, then 7 days)
+
+Only send this once a deletion rule is decided and written into the privacy policy (today it says we keep everything
+while the account exists, so nothing is ever deleted automatically). Send it twice: 30 days before, then 7 days before.
+If they sign in or choose a plan in between, the countdown stops and nothing is deleted.
+
+**Subject:** Your Sogilex files will be deleted on [DELETE DATE]
+
+Hi [FIRST NAME, or "there"],
+
+Your Sogilex plan ended on [END DATE], and your account hasn't been used since. On **[DELETE DATE]** we'll delete
+your account and everything in it for good: your website, menus, flyers, posts, photos, and your quotes and invoices.
+We can't bring them back after that.
+
+**To keep a copy,** sign in and download what you want before [DELETE DATE]: [LINK: build.sogilex.com]
+
+- Your website: Download in Build (one file, photos built in).
+- Menus, flyers and posts: save each as a PDF or image.
+- Quotes and invoices: [EXPORT LINK]. You may need these for your taxes.
+
+**To keep your account,** just sign in before [DELETE DATE]. Nothing will be deleted.
+
+Questions? Reply to this email.
+
+Sogilex
+
 ## Decisions still open (fill in before building)
 
 - **QR codes after cancelling:** grace period (how long?) or a redirect to where they move the menu.
 - **Pricing:** if done-for-you becomes "Do it yourself + our time", email 1 should offer "drop to Do it yourself
   ($19) and keep your site live" before saying goodbye. Done-for-you clients need their own version of email 1
   (their cancellation doesn't go through Stripe self-serve).
-- **Deletion after cancelling:** do we ever delete an inactive account's files (for example after 12 months), and
-  warn first? The privacy policy says we keep them while the account exists.
+- **Deletion after cancelling (needed for email 4):** do we delete an inactive account's files, and after how long
+  (for example 12 months after the plan ends with no sign-in)? Free accounts too? Write it into the privacy policy
+  before any automatic deletion. Keep invoice records long enough for customers' taxes, or warn clearly (email 4 does).
 - **Invoices export** and the **Download everything** button don't exist yet.
 
 ## To build (in order)
 
 1. Columns `cancel_email_sent_at`, `cancel_reminder_sent_at` on `subscriptions` (new migration).
 2. In `billing`, after storing a new `cancel_at`: send email 1 (once).
-3. A daily scheduled job (pg_cron calling the function) for email 2.
-4. Domain section from `custom_domains`; the ownership check in `domains` (the takeover gap) before the
+3. Email 3 in `billing` when the subscription becomes `canceled`.
+4. A daily scheduled job (pg_cron calling the function) for email 2, and later email 4 plus the deletion itself.
+5. Domain section from `custom_domains`; the ownership check in `domains` (the takeover gap) before the
    own-address add-on is sold.
-5. Download step in account deletion; Download everything; Invoices export.
+6. Download step in account deletion; Download everything; Invoices export.
