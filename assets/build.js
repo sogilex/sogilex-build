@@ -268,6 +268,39 @@
   let site = { can_publish: false, slug: null, messages: 0 };
   const slugify = (v) => (v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/-{2,}/g, '-').slice(0, 32);
 
+  // ---------- Shop (039) ----------
+  // The Shop is part of the website (name.sogilex.net/shop, featured items on the home page), so Build shows it here;
+  // items are still added and changed on the Shop page (shop/), which has no AI: every price is exactly what was typed.
+  async function loadShop() {
+    const box = $('shopbox'); if (!box) return;
+    let info = null, items = 0;
+    try {
+      const [a, b] = await Promise.all([
+        db.rpc('my_shop').abortSignal(AbortSignal.timeout(8000)),
+        db.from('shops').select('data').maybeSingle().abortSignal(AbortSignal.timeout(8000)),
+      ]);
+      if (a.error || b.error) throw a.error || b.error;
+      info = a.data || {};
+      const cats = (b.data && b.data.data && Array.isArray(b.data.data.categories)) ? b.data.data.categories : [];
+      items = cats.reduce((n, c) => n + (Array.isArray(c && c.items) ? c.items.length : 0), 0);
+    } catch { box.hidden = true; return; }
+    const note = $('shop-note'), go = $('shop-go');
+    const count = `${items} item${items === 1 ? '' : 's'}`;
+    note.textContent = '';
+    if (!items) {
+      note.textContent = 'Sell or show your products, services or packages. Your website gets a Shop page, and your featured items show on your home page.';
+      go.textContent = 'Add a shop';
+    } else if (info.slug) {
+      const url = `https://${info.slug}.sogilex.net/shop`;
+      note.append(`${count} · Live at `, Object.assign(document.createElement('a'), { href: url, target: '_blank', rel: 'noopener', textContent: `${info.slug}.sogilex.net/shop` }));
+      go.textContent = 'Edit your shop';
+    } else {
+      note.textContent = `${count} · Not online yet. Open your shop and choose Put online when it's ready.`;
+      go.textContent = 'Edit your shop';
+    }
+    box.hidden = false;
+  }
+
   async function loadSite() {
     try {
       const { data, error } = await db.rpc('my_site').abortSignal(AbortSignal.timeout(8000));
@@ -276,6 +309,7 @@
     } catch { site = { can_publish: false, slug: null, messages: 0 }; }
     refreshPublish();
     loadOwn();
+    loadShop();
     loadBooking();
     loadPay();
   }
