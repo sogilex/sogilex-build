@@ -14,7 +14,7 @@ someone cancels, they get everything they need to leave while their account stil
 | 1 | Right after they cancel | `cancel_at` goes from empty to a date (Stripe webhook in `billing`) |
 | 2 | 7 days before the plan ends | Daily job: plans whose `cancel_at` is 6 to 7 days away, reminder not sent yet |
 | 3 | The day the plan ends | Stripe's `customer.subscription.deleted` (status becomes `canceled`) in `billing` |
-| 4 | 30 days, then 7 days, before files are deleted forever | Daily job, **only once a deletion rule exists** (see Decisions) |
+| 4 | 30 days, then 7 days, before files are deleted forever | Daily job: 90 days after the plan ends, sign-in restarts it (decided 12-20; see Decisions) |
 | 5 | When they ask to delete the account | Not an email: a "Download your files first" step in the delete screen |
 | - | Always | A "Download everything" button on Your account (doesn't exist yet) |
 
@@ -100,15 +100,15 @@ that record now. [/ONLY IF]
 
 Want it back? Choose a plan and everything comes straight back, with nothing to redo: [LINK: build.sogilex.com/checkout/]
 
-[ONLY ONCE A DELETION RULE EXISTS] We keep your files for [RETENTION PERIOD] after your plan ends. We'll email you
-before anything is deleted. [/ONLY ONCE]
+We keep your files for 90 days after your plan ends, until [DELETE DATE]. Signing in starts the 90 days again. We'll
+email you 30 days and 7 days before anything is deleted.
 
 Sogilex
 
 ## Email 4: before files are deleted forever (30 days, then 7 days)
 
-Only send this once a deletion rule is decided and written into the privacy policy (today it says we keep everything
-while the account exists, so nothing is ever deleted automatically). Send it twice: 30 days before, then 7 days before.
+Rule (decided 12-20): 90 days after the plan ends, and signing in starts the 90 days again. Don't turn it on until the
+privacy policy says so (today it says we keep everything while the account exists). Send it twice: 30 days before, then 7 days before.
 If they sign in or choose a plan in between, the countdown stops and nothing is deleted.
 
 **Subject:** Your Sogilex files will be deleted on [DELETE DATE]
@@ -137,9 +137,12 @@ Sogilex
 - **Pricing:** if done-for-you becomes "Do it yourself + our time", email 1 should offer "drop to Do it yourself
   ($19) and keep your site live" before saying goodbye. Done-for-you clients need their own version of email 1
   (their cancellation doesn't go through Stripe self-serve).
-- **Deletion after cancelling (needed for email 4):** do we delete an inactive account's files, and after how long
-  (for example 12 months after the plan ends with no sign-in)? Free accounts too? Write it into the privacy policy
-  before any automatic deletion. Keep invoice records long enough for customers' taxes, or warn clearly (email 4 does).
+- **Deletion rule: DECIDED 2026-12-20 (owner): 90 days.** An account whose paid plan has ended is deleted 90 days
+  after the plan ends; signing in starts the 90 days again. Warnings 30 and 7 days before (email 4); choosing a plan
+  stops it. Still open: whether free accounts that never paid follow the same rule. Before turning deletion on:
+  (a) privacy policy says it (draft: "If your paid plan ends and you don't sign in for 90 days, we delete your
+  account and everything in it. We email you 30 days and 7 days before."), with the lawyer's read at switch-over;
+  (b) the Invoices export and Download everything exist, so the warnings can point to them.
 - **Invoices export** and the **Download everything** button don't exist yet.
 
 ## To build (in order)
