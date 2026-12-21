@@ -231,7 +231,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     `Canvas: ${z.w} x ${z.h} px, ${z.label}.`,
   ];
   if (current) {
-    parts.push(`<current_design>\n${esc(current)}\n</current_design>`, `<owner_request>\n${esc(instruction)}\n</owner_request>`, "Change the current design to do what the owner asks, following the rules.");
+    parts.push(`<current_design>\n${current.replace(/<\/?current_design/gi, "")}\n</current_design>`, `<owner_request>\n${esc(instruction)}\n</owner_request>`, "Change the current design to do what the owner asks, following the rules.");
   } else {
     parts.push(photoIds.length ? "Design the flyer around these photos and facts." : "There are no photos: let type, color and artwork carry it. Design the flyer.");
   }
