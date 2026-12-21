@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="canonical" href="https://build.sogilex.com/flyers/">
-<title>Sogilex Flyers · one clear message, ready to print or post</title>
-<meta name="description" content="Type the facts once and get a clean flyer for print or social media. Every word is exactly what you typed.">
+<title>Sogilex Flyers · flyers designed for you, ready to print or post</title>
+<meta name="description" content="Type the facts, add a photo, and Sogilex designs the flyer: for print, Instagram or a Facebook event. Change anything by asking. Sogilex never makes up a fact.">
 <meta name="theme-color" content="#120A18">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="preload" href="../assets/fonts/unbounded-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/build.css">
 <link rel="stylesheet" href="../assets/menus.css">
 <link rel="stylesheet" href="../assets/flyers.css">
-<style id="page-size">@page { size: letter; margin: 0; }</style>
+<link rel="stylesheet" href="../assets/flyer-designer.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -28,8 +28,9 @@
   <div class="wrap row">
     <a class="mark" href="https://sogilex.com/" aria-label="Sogilex home"><svg width="32" height="26" aria-hidden="true"><use href="#mark"/></svg><span class="wordmark">SOGILEX</span><span class="product">Flyers</span></a>
     <nav aria-label="Main">
-      <!-- Sogilex sells websites only (2026-12): Menus lives in the Publish section; Flyers, Posts and Invoices are paused but still work at their addresses. -->
+      <!-- Sogilex sells websites and flyers (2026-12-21): Menus lives in the Publish section; Posts and Invoices are paused but still work at their addresses. -->
       <a href="../">Your website</a>
+      <a href="./" aria-current="page">Flyers</a>
       <details class="navmenu navmenu-right">
         <summary>Account</summary>
         <div class="navmenu-panel">
@@ -44,9 +45,9 @@
 
 <main id="main">
   <section class="hero wrap" aria-labelledby="hero-h">
-    <p class="eyebrow"><span class="pulse" aria-hidden="true"></span>Sogilex Flyers · beta</p>
-    <h1 id="hero-h">One message.<br><span class="lime">Impossible to miss.</span></h1>
-    <p class="lede" data-horizon>Type the facts: what, when, where and what people should do. Sogilex sets them as a clean flyer that fits the page, for print or for social media. Every word is exactly what you typed.</p>
+    <p class="eyebrow"><span class="pulse" aria-hidden="true"></span>Sogilex Flyers</p>
+    <h1 id="hero-h">Your flyer,<br><span class="lime">designed for you.</span></h1>
+    <p class="lede" data-horizon>Type the facts and add a photo. Sogilex designs the whole flyer, artwork and all, for print, Instagram or a Facebook event. Want it different? Just say so. Sogilex never makes up a date, time, place or price.</p>
   </section>
 
   <section class="wrap studio menu-studio" aria-label="Make a flyer">
@@ -68,17 +69,14 @@
     <div class="panel preview menu-preview" aria-label="Preview of your flyer">
       <div class="chrome">
         <label class="paper-pick">Size
-          <select id="size">
-            <option value="letter">US Letter (print)</option>
-            <option value="a4">A4 (print)</option>
-            <option value="square">Square (social post)</option>
-          </select>
+          <select id="size"></select>
         </label>
         <span class="fit" id="fit" aria-live="polite"></span>
         <button class="btn btn-secondary" type="button" id="saveimg">Save image</button>
         <button class="btn" type="button" id="print">Print or save PDF</button>
       </div>
-      <div class="sheet-wrap" id="sheet-wrap"><div class="sheets" id="sheets"></div></div>
+      <div class="fd-stage" id="fd-stage" aria-live="polite"></div>
+      <div id="fd-panel" class="fd-panel"></div>
     </div>
   </section>
 </main>
@@ -98,7 +96,6 @@
   </div>
 </footer>
 
-<div id="print-root" aria-hidden="true"></div>
 
 <script src="../assets/vendor/supabase.js"></script>
 <script src="../assets/sogilex-auth.js"></script>
@@ -108,7 +105,7 @@
 <script src="../assets/brand.js" defer></script>
 <script src="../assets/photos.js" defer></script>
 <script src="../assets/vendor/qrcode.js" defer></script>
-<script src="../assets/flyers.js" defer></script>
+<script src="../assets/flyer-designer.js" defer></script>
 <script src="../assets/scene.js" defer></script>
 </body>
 </html>

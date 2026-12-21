@@ -1,0 +1,17 @@
+/* Sogilex Flyers, designed by AI (assets/flyer-designer.js). The editor reuses menus.css and flyers.css. */
+nav a[aria-current="page"] { color: var(--text); }
+.fd-field { gap: 4px; }
+.fd-gobox { gap: 8px; }
+.fd-go { width: 100%; min-height: 52px; font-size: 17px; }
+.fd-stage { position: relative; padding: 12px; background: #2A1F30; overflow: hidden; min-height: 320px; display: flex; justify-content: center; align-items: flex-start; }
+.fd-holder { flex: none; transform-origin: top center; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); background: #fff; }
+.fd-frame { display: block; border: 0; background: #fff; pointer-events: none; }
+.fd-empty { align-self: center; display: flex; flex-direction: column; gap: 6px; max-width: 32ch; text-align: center; color: var(--mute); padding: 48px 12px; }
+.fd-empty strong { color: var(--text); font-size: 18px; }
+.fd-stage.working::after { content: "Designing…"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(18, 10, 24, .62); color: var(--text); font: 600 18px var(--body); letter-spacing: .02em; }
+.fd-panel { display: flex; flex-direction: column; gap: 14px; padding: 16px 0 0; }
+.fd-panel:empty { display: none; }
+.fd-panel .mrow .input { flex: 1; min-width: 0; }
+.fd-added { margin: 0; padding-left: 20px; color: var(--text); font-size: 14px; }
+.fd-added li + li { margin-top: 2px; }
+.fit .linkish { font-size: 13px; min-height: 0; }
