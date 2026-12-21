@@ -361,6 +361,35 @@
     box.hidden = false;
   }
 
+  // ---------- Quotes & invoices, Posts & flyers (013, 016, 018) ----------
+  // Everything Sogilex makes lives under the website: these open the Invoices, Posts and Flyers pages, which use the
+  // same logo, colors and Pay link. Counts only; the work itself is made and saved on those pages.
+  const countOf = async (table) => {
+    const { count, error } = await db.from(table).select('id', { count: 'exact', head: true }).abortSignal(AbortSignal.timeout(8000));
+    if (error) throw error;
+    return count || 0;
+  };
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  async function loadDocs() {
+    const box = $('docsbox'); if (!box) return;
+    let n = 0;
+    try { n = await countOf('inv_docs'); } catch { box.hidden = true; return; }
+    $('docs-note').textContent = n
+      ? `${plural(n, 'quote or invoice', 'quotes and invoices')} saved. They carry your logo and your Payment link, with a QR code.`
+      : 'Send quotes and invoices with your logo and exact totals. Your Payment link goes on each one, with a QR code.';
+    $('docs-go').textContent = n ? 'Open quotes & invoices' : 'Make a quote or invoice';
+    box.hidden = false;
+  }
+  async function loadPromo() {
+    const box = $('promobox'); if (!box) return;
+    let posts = 0, flyers = 0;
+    try { [posts, flyers] = await Promise.all([countOf('posts'), countOf('flyers')]); } catch { box.hidden = true; return; }
+    $('promo-note').textContent = (posts || flyers)
+      ? `${plural(posts, 'post', 'posts')} and ${plural(flyers, 'flyer', 'flyers')} saved. Each uses your logo and colors and can point people to your website.`
+      : 'Bring people to your website: a social media post with a caption written for you, or a flyer to print. Both use your logo and colors.';
+    box.hidden = false;
+  }
+
   async function loadSite() {
     try {
       const { data, error } = await db.rpc('my_site').abortSignal(AbortSignal.timeout(8000));
@@ -373,6 +402,8 @@
     loadMenu();
     loadBooking();
     loadPay();
+    loadDocs();
+    loadPromo();
   }
 
   // ---------- booking link (043) ----------
