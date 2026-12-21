@@ -6,10 +6,12 @@
 //
 // POST, Authorization: Bearer <the person's token>:
 //   { action: "status" }                -> the panel's state; asks Cloudflare again while the address is pending
-//   { action: "connect", hostname }     -> adds (or replaces) the address
+//   { action: "connect", hostname }     -> adds (or replaces) the address, once a TXT record proves the person controls
+//                                          its DNS (verify.ts); until then it answers { verify: { hostname, name, value } }
 //   { action: "remove" }                -> disconnects it (the site stays at name.sogilex.net)
 // Only this function writes public.custom_domains (service role), after Cloudflare has answered.
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+import { hasTxt, txtName, verifyCode } from "./verify.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "https://sdltqbctuieyjlujsdhj.supabase.co";
 const PUBLISHABLE_KEY = "sb_publishable_SLyXLfw7hZQTL_xEpofo8g_XgKZZStM";
@@ -26,10 +28,16 @@ const cors = (origin: string) => ({
 const json = (b: Record<string, unknown>, s: number, h: Record<string, string>) => new Response(JSON.stringify(b), { status: s, headers: { ...h, "Content-Type": "application/json" } });
 class Shown extends Error { constructor(m: string, public status = 400) { super(m); } }
 
-function admin() {
+function adminKey() {
   let key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   try { key = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}").default ?? key; } catch { /* keep */ }
   if (!key) throw new Shown("Own web addresses aren't set up correctly yet.", 503);
+  return key;
+}
+// Signs the TXT codes. DOMAIN_VERIFY_SECRET if set (so rotating the service key doesn't change codes), else the service key.
+const verifySecret = () => (Deno.env.get("DOMAIN_VERIFY_SECRET") ?? "").trim() || adminKey();
+function admin() {
+  const key = adminKey();
   return createClient(SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 async function cf(method: string, path: string, body?: unknown): Promise<Any> {
@@ -101,8 +109,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const { data: site } = await db.from("sites").select("slug").eq("user_id", user.id).maybeSingle();
       if (!site) throw new Shown("Publish your site first, then connect your own address to it.");
       if (row?.hostname === host && row.cf_id) return json({ hostname: host, status: row.status, detail: row.detail, target: TARGET }, 200, h);
+      // Prove control of the address's DNS first. A CNAME alone isn't proof: one left pointing here by a former
+      // owner would let anyone claim the address.
+      const name = txtName(host), value = await verifyCode(verifySecret(), user.id, host);
+      if (!(await hasTxt(name, value))) {
+        return json({ hostname: row?.hostname ?? null, status: row?.status ?? null, detail: row?.detail ?? null, target: TARGET,
+          verify: { hostname: host, name, value } }, 200, h);
+      }
+      // Proof wins over an older claim: whoever controls the DNS now owns the address (e.g. a lapsed account's row).
       const { data: taken } = await db.from("custom_domains").select("user_id").eq("hostname", host).maybeSingle();
-      if (taken && taken.user_id !== user.id) throw new Shown("That address is already connected to another Sogilex site.", 409);
+      if (taken && taken.user_id !== user.id) {
+        console.log("domains: proven takeover", host);
+        await db.from("custom_domains").delete().eq("hostname", host);
+      }
       if (row?.cf_id) await cf("DELETE", `custom_hostnames/${row.cf_id}`); // switching addresses: drop the old one
       let r = await cf("POST", "custom_hostnames", { hostname: host, ssl: { method: "http", type: "dv", settings: { min_tls_version: "1.2" } } });
       if (!r.ok && r.errors.some((e: Any) => /duplicate|already exists/i.test(e?.message ?? ""))) {

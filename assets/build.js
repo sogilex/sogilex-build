@@ -482,9 +482,18 @@
     } else if (!own.site) {
       parts.push(el('p', { text: 'Publish your site first, then connect your own address to it.' }));
     } else if (!own.hostname) {
+      const v = own.verify; // set when the function asked for the TXT proof
       const input = el('input', { class: 'input', id: 'own-host', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', maxlength: '253', placeholder: 'www.yourbusiness.com', 'aria-label': 'Your web address' });
+      if (v) input.value = v.hostname;
       parts.push(el('p', { text: 'Buy your address from any domain seller (about $12 a year), then type it here. Use the www version, like www.yourbusiness.com.' }),
-        el('form', { class: 'own-row', novalidate: '', onsubmit: (e) => { e.preventDefault(); connect(input.value, e.submitter || e.target.querySelector('button')); } }, input, el('button', { type: 'submit', class: 'btn', text: 'Connect' })));
+        el('form', { class: 'own-row', novalidate: '', onsubmit: (e) => { e.preventDefault(); connect(input.value, e.submitter || e.target.querySelector('button')); } }, input, el('button', { type: 'submit', class: 'btn', text: v ? 'Check and connect' : 'Connect' })));
+      if (v) {
+        const rn = recordName(v.hostname);
+        parts.push(el('p', { text: `First, show that ${v.hostname} is yours: add this record where you bought it (its DNS settings), then press "Check and connect". It can take a few minutes to be seen. Keep the record afterwards.` }),
+          el('table', { class: 'own-rec' }, el('thead', {}, el('tr', {}, el('th', { text: 'Type' }), el('th', { text: 'Name' }), el('th', { text: 'Value' }))),
+            el('tbody', {}, el('tr', {}, el('td', {}, el('code', { text: 'TXT' })), el('td', {}, el('code', { text: '_sogilex' + (rn === '@' ? '' : '.' + rn) })), el('td', {}, el('code', { text: v.value }))))),
+          el('p', { class: 'muted', text: `The full name is ${v.name}. Most domain sellers add the ending (.${v.hostname.split('.').slice(-2).join('.')}) for you; if yours asks for the full name, use that.` }));
+      }
       if (own.addon && !own.included) parts.push(el('p', { class: 'muted' }, 'Not using it? ', el('button', { type: 'button', class: 'linkish', text: 'Stop the $5 add-on', onclick: (e) => addon(false, e.target) })));
     } else {
       const h = own.hostname; const live = own.status === 'active';
@@ -503,7 +512,13 @@
   }
   async function connect(value, btn) {
     if (btn) btn.disabled = true; ownSay('Connecting…');
-    try { const j = await fnCall('domains', { action: 'connect', hostname: value }); Object.assign(own, j); drawOwn(); ownSay('Added. Now add the record above where you bought your address.'); }
+    try {
+      const j = await fnCall('domains', { action: 'connect', hostname: value });
+      const asked = !!(own.verify && j.verify && own.verify.hostname === j.verify.hostname);
+      own.verify = j.verify || null; Object.assign(own, j); drawOwn();
+      if (j.verify) ownSay(asked ? "The TXT record isn't showing yet. Check it's saved exactly as above, wait a few minutes and try again." : 'Add the TXT record above, then press "Check and connect".', asked);
+      else ownSay('Added. Now add the record above where you bought your address.');
+    }
     catch (e) { ownSay(e.message, true); if (btn) btn.disabled = false; }
   }
   async function disconnect(btn) {
