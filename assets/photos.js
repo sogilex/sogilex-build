@@ -58,18 +58,24 @@ window.SogilexPhotos = (() => {
   const idsIn = (text) => [...new Set([...(text || '').matchAll(TAG)].map((m) => m[1]))];
 
   // For a downloaded or copied file: the photos go inside it, so it works anywhere.
-  async function inline(text, map) {
+  // inlineChecked also says how many photos couldn't be put in: ids in `known` (the owner's current photos) that have
+  // no link or whose fetch failed. Ids not in `known` are photos the owner removed: those stay blank, as in the preview.
+  async function inlineChecked(text, map, known) {
     const ids = idsIn(text);
     const data = {};
     await Promise.all(ids.map(async (id) => {
       if (!map[id]) return;
       try {
-        const blob = await (await fetch(map[id])).blob();
-        data[id] = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
-      } catch { /* leave blank */ }
+        const res = await fetch(map[id]);
+        if (!res.ok) throw new Error(String(res.status));
+        const blob = await res.blob();
+        data[id] = await new Promise((ok, rej) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+      } catch { /* counted below */ }
     }));
-    return fill(text, data);
+    const missing = ids.filter((id) => !data[id] && (known ? known.has(id) : true)).length;
+    return { text: fill(text, data), missing };
   }
+  async function inline(text, map) { return (await inlineChecked(text, map)).text; }
 
   async function decode(file) {
     const url = URL.createObjectURL(file);
@@ -208,5 +214,5 @@ window.SogilexPhotos = (() => {
     return { refresh, render, get photos() { return photos; }, get links() { return map; } };
   }
 
-  return { mount, list, links, fill, inline, idsIn, TAG, BLANK, add: addOne }; // add: Products uploads a photo straight from an item
+  return { mount, list, links, fill, inline, inlineChecked, idsIn, TAG, BLANK, add: addOne }; // add: Products uploads a photo straight from an item
 })();

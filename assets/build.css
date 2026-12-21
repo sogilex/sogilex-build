@@ -108,6 +108,8 @@ textarea.input { resize: vertical; line-height: 1.5; min-height: 140px; }
 .status { margin: 0; font-size: 15px; min-height: 1.5em; color: var(--mute); }
 .status.ok { color: var(--lime); }
 .status.err { color: var(--warn); }
+.file-status { padding: 0 16px; }
+.file-status:empty { display: none; }
 
 /* preview */
 .preview { overflow: hidden; display: flex; flex-direction: column; }

@@ -29,10 +29,36 @@
     const t = text.split('sogilex:logo').join(kit.logo || BLANK_PNG);
     return window.SogilexPhotos ? SogilexPhotos.fill(t, photoLinks()) : t;
   };
+  // For Download and Copy code. Throws (with a message for the owner) rather than save a file with photos missing.
+  let photoUid = null;
+  const FORM_GUARD = '<script>/* Added by Sogilex: this form isn\'t connected to anything yet, so it tells visitors instead of'
+    + ' losing their message. Connect a form service (give the form a real action) and this does nothing. */'
+    + 'document.addEventListener("submit",function(e){var a=(e.target.getAttribute("action")||"").trim();'
+    + 'if(a===""||a==="#"){e.preventDefault();alert("This form isn\'t connected yet, so your message wasn\'t sent. Please call or email instead.");}});</script>';
+  const hasForm = (text) => /<form\b/i.test(text);
   const forFile = async (text) => {
-    const t = text.split('sogilex:logo').join(kit.logo || BLANK_PNG);
-    return window.SogilexPhotos ? SogilexPhotos.inline(t, photoLinks()) : t;
+    let t = text.split('sogilex:logo').join(kit.logo || BLANK_PNG);
+    if (window.SogilexPhotos && SogilexPhotos.idsIn(t).length) {
+      // A fresh list and links: never rely on a photo list that hasn't loaded yet or links that ran out.
+      const fail = "Your photos couldn't be added to the file, so nothing was saved. Check your connection and try again.";
+      if (!photoUid) throw new Error(fail);
+      let photos, map;
+      try { photos = await SogilexPhotos.list(db); map = await SogilexPhotos.links(db, photoUid, photos, false); }
+      catch { throw new Error(fail); }
+      const r = await SogilexPhotos.inlineChecked(t, map, new Set(photos.map((p) => p.id)));
+      if (r.missing) throw new Error(r.missing === 1
+        ? "One of your photos couldn't be added to the file, so nothing was saved. Check your connection and try again."
+        : `${r.missing} of your photos couldn't be added to the file, so nothing was saved. Check your connection and try again.`);
+      t = r.text;
+    }
+    if (hasForm(t)) {
+      const at = t.toLowerCase().lastIndexOf('</body>');
+      t = at === -1 ? t + FORM_GUARD : t.slice(0, at) + FORM_GUARD + t.slice(at);
+    }
+    return t;
   };
+  const FORM_NOTE = "Your contact form only sends messages on your published site. In this file it tells visitors it isn't connected yet. To use it somewhere else, connect a form service.";
+  const fileStatus = (text, kind) => { const el = $('file-status'); if (!el) return; el.textContent = text; el.className = 'status' + (kind ? ' ' + kind : ''); };
   let lastBuildId = null; // set when a build finishes; publishing uses it
   let builtOk = false;
   let siteName = '';
@@ -104,6 +130,7 @@
   }
   function loadPhotos(uid) {
     if (!window.SogilexPhotos) return;
+    photoUid = uid;
     $('photos-field').hidden = false;
     photoBox = SogilexPhotos.mount($('photos-mount'), {
       db, uid,
@@ -1599,15 +1626,23 @@
   // ---------- results ----------
   $('download').addEventListener('click', async () => {
     if (window.SogilexUpgrade && !SogilexUpgrade.gate('site')) return;
+    const btn = $('download');
+    btn.disabled = true; fileStatus('Preparing your file…');
+    let file;
+    try { file = await forFile(html); } catch (e) { fileStatus(e.message, 'err'); btn.disabled = false; return; }
+    btn.disabled = false;
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([await forFile(html)], { type: 'text/html' }));
+    a.href = URL.createObjectURL(new Blob([file], { type: 'text/html' }));
     a.download = `${slug(siteName)}.html`;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    fileStatus(hasForm(file) ? FORM_NOTE : '');
   });
   $('copy').addEventListener('click', async () => {
     if (window.SogilexUpgrade && !SogilexUpgrade.gate('site')) return;
-    try { await navigator.clipboard.writeText(await forFile(html)); $('copy').textContent = 'Copied'; }
+    let file;
+    try { file = await forFile(html); } catch (e) { fileStatus(e.message, 'err'); return; }
+    try { await navigator.clipboard.writeText(file); $('copy').textContent = 'Copied'; fileStatus(hasForm(file) ? FORM_NOTE : ''); }
     catch { $('copy').textContent = 'Copy failed'; }
     setTimeout(() => { $('copy').textContent = 'Copy code'; }, 1800);
   });
