@@ -328,6 +328,39 @@
     box.hidden = false;
   }
 
+  // ---------- Menu (005, 011) ----------
+  // Like the Shop: the online menu is part of the website (name.sogilex.net/menu, with a Menu link the website gets by
+  // itself), so Build shows it here. Dishes and prices are still typed, or read from a photo, on the Menus page (menus/).
+  async function loadMenu() {
+    const box = $('menubox'); if (!box) return;
+    let slug = null, dishes = 0;
+    try {
+      const [a, b] = await Promise.all([
+        db.rpc('my_online_menu').abortSignal(AbortSignal.timeout(8000)),
+        db.from('menus').select('data').maybeSingle().abortSignal(AbortSignal.timeout(8000)),
+      ]);
+      if (a.error || b.error) throw a.error || b.error;
+      slug = (a.data && a.data.slug) || null;
+      const secs = (b.data && b.data.data && Array.isArray(b.data.data.sections)) ? b.data.data.sections : [];
+      dishes = secs.reduce((n, sec) => n + (Array.isArray(sec && sec.items) ? sec.items.filter((it) => it && String(it.name || '').trim()).length : 0), 0);
+    } catch { box.hidden = true; return; }
+    const note = $('menu-note'), go = $('menu-go');
+    const count = `${dishes} dish${dishes === 1 ? '' : 'es'}`;
+    note.textContent = '';
+    if (!dishes) {
+      note.textContent = 'Serve food? Add your menu. Your website gets a Menu page made for phones, with a QR code for your tables and a print-ready PDF.';
+      go.textContent = 'Add your menu';
+    } else if (slug) {
+      const url = `https://${slug}.sogilex.net/menu`;
+      note.append(`${count} · Live at `, Object.assign(document.createElement('a'), { href: url, target: '_blank', rel: 'noopener', textContent: `${slug}.sogilex.net/menu` }));
+      go.textContent = 'Edit your menu';
+    } else {
+      note.textContent = `${count} · Not online yet. Open your menu and choose Put my menu online when it's ready.`;
+      go.textContent = 'Edit your menu';
+    }
+    box.hidden = false;
+  }
+
   async function loadSite() {
     try {
       const { data, error } = await db.rpc('my_site').abortSignal(AbortSignal.timeout(8000));
@@ -337,6 +370,7 @@
     refreshPublish();
     loadOwn();
     loadShop();
+    loadMenu();
     loadBooking();
     loadPay();
   }
