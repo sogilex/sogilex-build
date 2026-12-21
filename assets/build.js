@@ -58,7 +58,7 @@
     return t;
   };
   const FORM_NOTE = "Your contact form only sends messages on your published site. In this file it tells visitors it isn't connected yet. To use it somewhere else, connect a form service.";
-  const fileStatus = (text, kind) => { const el = $('file-status'); if (!el) return; el.textContent = text; el.className = 'status' + (kind ? ' ' + kind : ''); };
+  const fileStatus = (text, kind) => { const el = $('file-status'); if (!el) return; el.textContent = text; el.className = 'status file-status' + (kind ? ' ' + kind : ''); };
   let lastBuildId = null; // set when a build finishes; publishing uses it
   let builtOk = false;
   let siteName = '';
