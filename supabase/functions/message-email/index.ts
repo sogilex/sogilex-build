@@ -64,15 +64,17 @@ async function setEmail(req: Request, body: Record<string, unknown>) {
   const { data: cur } = await admin.from("message_emails").select("*").eq("user_id", user.id).maybeSingle();
   if (cur && cur.email === email && cur.confirmed_at) return json(req, { email, confirmed: true });
   const now = new Date();
-  let count = cur ? cur.sent_count : 0;
-  let windowStart = cur ? new Date(cur.sent_window) : now;
-  if (now.getTime() - windowStart.getTime() > 3600_000) { count = 0; windowStart = now; }
-  if (!own && count >= 3) return json(req, { error: "Too many confirmation emails in the last hour. Try again later." }, 429);
+  if (!own) {
+    // Counted in its own log (045). No answer = don't send.
+    const { data: allowed, error: limitErr } = await admin.rpc("claim_confirm_email", { p_user: user.id, p_email: email });
+    if (limitErr) { console.error("confirmation limit check failed", limitErr.message); return json(req, { error: "Couldn't save that. Try again." }, 500); }
+    if (!allowed) return json(req, { error: "Too many confirmation emails. Try again later." }, 429);
+  }
 
   const token = crypto.randomUUID();
   const row = {
     user_id: user.id, email, token, confirmed_at: own ? now.toISOString() : null,
-    sent_count: own ? count : count + 1, sent_window: windowStart.toISOString(), updated_at: now.toISOString(),
+    updated_at: now.toISOString(),
   };
   const { error: upErr } = await admin.from("message_emails").upsert(row);
   if (upErr) return json(req, { error: "Couldn't save that. Try again." }, 500);

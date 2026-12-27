@@ -144,6 +144,8 @@ textarea.input { resize: vertical; line-height: 1.5; min-height: 140px; }
 .notes code { font-family: var(--mono); font-size: 13px; color: var(--lime); }
 .foot { border-top: 1px solid var(--line); margin-top: 80px; background: rgba(18, 10, 24, .92); }
 .foot .row { min-height: 72px; font-size: 14px; color: var(--mute); }
+/* Links in small text: magenta is 3.8:1 on the panels, under the 4.5:1 minimum. */
+.foot a, #signin-mount a:not(.btn) { color: #FF9A4D; }
 
 @media (max-width: 900px) {
   .studio { grid-template-columns: minmax(0, 1fr); }

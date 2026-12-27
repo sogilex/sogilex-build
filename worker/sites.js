@@ -149,7 +149,7 @@ async function demoize(html) {
   const lis = html.split(/<li[\s>]/i).slice(1);
   const drop = new Set(lis.map((li, i) => (/href\s*=\s*["']?\/?#reviews["'\s>]/i.test(li.split(/<\/li>/i)[0]) ? i : -1)).filter((i) => i >= 0));
   let li = 0;
-  const banner = `<div style="all:initial;display:block;padding:9px 16px;text-align:center;font:13px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;background:#120A18;color:#F7EFF3">Example website made with <a href="https://sogilex.com/" style="color:#FF9A4D">Sogilex</a>. Not a real business.</div>`;
+  const banner = `<div role="region" aria-label="About this example" style="all:initial;display:block;padding:9px 16px;text-align:center;font:13px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;background:#120A18;color:#F7EFF3">Example website made with <a href="https://sogilex.com/" style="color:#FF9A4D">Sogilex</a>. Not a real business.</div>`;
   return new HTMLRewriter()
     .on('head', { element(el) { el.append('<meta name="robots" content="noindex">', { html: true }); } })
     .on('body', { element(el) { el.prepend(banner, { html: true }); } })
@@ -157,6 +157,11 @@ async function demoize(html) {
     .on('[id="reviews"]', { element(el) { el.remove(); } })
     .on('li', { element(el) { if (drop.has(li++)) el.remove(); } })
     .on('a[href="#reviews"], a[href="/#reviews"]', { element(el) { el.remove(); } })
+    // Evergreen's header Call button hides its number on phones, leaving only an icon: name it for screen readers.
+    .on('.bar a[href^="tel:+1"]', { element(el) {
+      const m = (el.getAttribute('href') || '').match(/^tel:\+1(\d{3})(\d{3})(\d{4})$/);
+      if (m && !el.getAttribute('aria-label')) el.setAttribute('aria-label', `Call (${m[1]}) ${m[2]}-${m[3]}`);
+    } })
     // Any other [PLACEHOLDER] text (like "[INSURANCE / LICENSING DETAILS]") goes too.
     .on('*', { text(t) { if (DEMO_BLANK.test(t.text)) t.replace(t.text.replace(new RegExp(DEMO_BLANK.source, 'g'), ''), { html: false }); } })
     .transform(new Response(html, { headers: { 'Content-Type': 'text/html' } })).text();
@@ -1154,7 +1159,7 @@ async function sitemap(env, slug, url, method) {
 }
 
 async function prepare(html, slug, hasLogo, og) {
-  const footer = `<div style="all:initial;display:block;padding:14px 16px;text-align:center;font:13px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;background:#120A18;color:#BBA9C2">Made with <a href="https://sogilex.com/" style="color:#FF9A4D">Sogilex</a> · <a href="mailto:hello@sogilex.com?subject=${encodeURIComponent('Report: ' + slug + '.' + ROOT)}" style="color:#BBA9C2">Report this site</a></div>`;
+  const footer = `<div role="region" aria-label="About Sogilex" style="all:initial;display:block;padding:14px 16px;text-align:center;font:13px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;background:#120A18;color:#BBA9C2">Made with <a href="https://sogilex.com/" style="color:#FF9A4D">Sogilex</a> · <a href="mailto:hello@sogilex.com?subject=${encodeURIComponent('Report: ' + slug + '.' + ROOT)}" style="color:#BBA9C2">Report this site</a></div>`;
   let imgs = 0;
   const trap = '<div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden" aria-hidden="true"><label>Leave this empty<input type="text" name="_hp" tabindex="-1" autocomplete="off"></label></div>';
   const rewriter = new HTMLRewriter()
