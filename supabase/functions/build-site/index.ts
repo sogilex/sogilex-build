@@ -26,7 +26,7 @@ Technical rules:
 - Use no JavaScript at all: the site is previewed with scripts disabled.
 - Load nothing from other domains: no CDNs, web fonts, external images or scripts. Use system font stacks, CSS gradients and shapes, and inline SVG for illustrations and icons.
 - Semantic HTML (header, nav, main, section, footer), responsive from 360px wide upward, WCAG AA color contrast, visible focus styles, alt text and labels where needed. Every link and button needs a name a screen reader can read at every screen size: if its text is hidden on phones or it is only an icon, give it an aria-label that includes the visible text.
-- If a form asks for a phone number, make it optional and say it is only for replying to that message. Never add wording or a pre-checked box that signs people up for marketing calls or texts.
+- If a form asks for a phone number, make it optional. Never add wording or a pre-checked box that signs people up for marketing calls or texts.
 - Keep the whole file under about 30 KB.
 - Forms may appear for layout, but use action="#" and add an HTML comment saying the form needs a form service before it can send anything.
 
