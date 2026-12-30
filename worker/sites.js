@@ -65,8 +65,15 @@ export default {
   },
 };
 
-// Serves one site's pages and files, at name.sogilex.net or at its own address (`own`).
+// Serves one site's pages and files, at name.sogilex.net or at its own address (`own`). The home, Menu and Shop pages
+// get a browser tab icon and a Privacy link on the way out, so sites published earlier have them too.
+const SITE_PAGES = new Set(['/', '/index.html', '/menu', '/menu/', '/shop', '/shop/']);
 async function serveSite(req, env, url, slug, own) {
+  const res = await servePath(req, env, url, slug, own);
+  if (req.method !== 'GET' || res.status !== 200 || !SITE_PAGES.has(url.pathname) || !(res.headers.get('Content-Type') || '').startsWith('text/html')) return res;
+  return withBasics(res);
+}
+async function servePath(req, env, url, slug, own) {
   {
 
     if (url.pathname === '/__form') {
@@ -89,7 +96,9 @@ async function serveSite(req, env, url, slug, own) {
     if (url.pathname === '/robots.txt') return new Response(`User-agent: *\nAllow: /\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=3600' } });
     if (url.pathname === '/sitemap.xml' && (req.method === 'GET' || req.method === 'HEAD')) return sitemap(env, slug, url, req.method);
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
-    if (url.pathname !== '/' && url.pathname !== '/index.html') return Response.redirect(url.origin + '/', 302);
+    if (url.pathname === '/favicon.svg' || url.pathname === '/favicon.ico') return serveIcon(env, slug, req.method);
+    if (url.pathname === '/privacy' || url.pathname === '/privacy/') return servePrivacy(env, slug, url, req.method);
+    if (url.pathname !== '/' && url.pathname !== '/index.html') return missing(env, slug, url, req.method);
 
     const html = await env.SITES.get('site:' + slug);
     if (!html) {
@@ -1251,6 +1260,77 @@ async function form(req, env, slug, url) {
 
 function thanks(url) {
   return page(200, 'Message sent', 'Thanks. Your message was sent to the owner of this site.', url.origin + '/');
+}
+
+// ---------- tab icon, privacy page and "not found" for every site ----------
+// Adds an icon link (unless the page has its own) and a Privacy link in the "Made with Sogilex" line.
+function withBasics(res) {
+  let icon = false; let linked = false;
+  const link = ' · <a href="/privacy" style="color:#BBA9C2">Privacy</a>';
+  const out = new HTMLRewriter()
+    .on('link[rel~="icon"]', { element() { icon = true; } })
+    .on('head', { element(el) { el.onEndTag((end) => { if (!icon) end.before('<link rel="icon" href="/favicon.svg" type="image/svg+xml">', { html: true }); }); } })
+    .on('div[style^="all:initial;display:block;padding:14px 16px"]', { element(el) { if (!linked) { linked = true; el.append(link, { html: true }); } } })
+    .transform(res);
+  out.headers.delete('Content-Length');
+  return out;
+}
+// What a site calls itself: the first part of its page title ("Rosie's Diner | Breakfast in ..."). Null if it's a blank.
+function nameFrom(html) {
+  const m = String(html || '').match(/<title[^>]*>([^<]{1,400})/i);
+  const name = m ? clean(m[1], 200).split(/\s+[|·•–—-]\s+/)[0].trim() : '';
+  return name && name.length <= 80 && !hasBlank(name) ? name : null;
+}
+async function siteExists(env, slug) {
+  const html = await env.SITES.get('site:' + slug);
+  if (html) return { html, live: await siteLive(env, slug) };
+  // A menu or Shop page can be online without a website; the database only returns them while they're allowed online.
+  if ((await publicMenu(env, slug)) || (await publicShop(env, slug))) return { html: null, live: true };
+  return null;
+}
+async function serveIcon(env, slug, method) {
+  const name = nameFrom(await env.SITES.get('site:' + slug)) || slug;
+  const letter = (name.replace(/^(the|a|an)\s+(?=\S)/i, '').match(/[\p{L}\p{N}]/u) || ['S'])[0].toUpperCase();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1C1022"/><text x="32" y="45" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-weight="700" font-size="38" fill="#FFF">${esc(letter)}</text></svg>`;
+  return new Response(method === 'HEAD' ? null : svg, { headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } });
+}
+// How the website itself handles information. Every line describes what this Worker and message-email really do: if
+// they change, change this too. It doesn't speak for what the business does with information outside the site.
+async function servePrivacy(env, slug, url, method) {
+  const site = await siteExists(env, slug);
+  if (!site) return notFound();
+  if (!site.live) return offline();
+  const name = nameFrom(site.html);
+  const who = name ? esc(name) : 'this business';
+  const Who = name ? esc(name) : 'This business';
+  const report = `mailto:hello@sogilex.com?subject=${encodeURIComponent('Privacy: ' + slug + '.' + ROOT)}`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Privacy${name ? ' | ' + esc(name) : ''}</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>body{margin:0;background:#FFF;color:#1C1022;font:17px/1.65 system-ui,-apple-system,'Segoe UI',sans-serif}main{max-width:40rem;margin:0 auto;padding:40px 24px 64px}h1{font-size:30px;line-height:1.2;margin:18px 0 12px}h2{font-size:20px;margin:30px 0 6px}p{margin:0 0 12px}a{color:#8A1450}a:focus-visible{outline:3px solid #8A1450;outline-offset:3px}.s{color:#5E4D63;font-size:15px}</style></head>
+<body><main><a href="/">← Back to the site</a>
+<h1>Privacy on this website</h1>
+<p>This page explains what this website does with information about its visitors. ${Who} runs the site; Sogilex hosts it.</p>
+<h2>If you send a message</h2>
+<p>When you use a contact form here, what you type is stored by Sogilex so ${who} can read it, and may be emailed to them. To limit spam we also keep a scrambled code made from your internet address, not the address itself. Please don't send card numbers, passwords or medical details through the form.</p>
+<h2>Cookies and tracking</h2>
+<p>This website sets no advertising or tracking cookies of its own.</p>
+<h2>Who handles it</h2>
+<p>Sogilex uses Cloudflare to deliver this website, Supabase to store messages and Resend to email them. These services keep standard logs, such as internet addresses and times of visits, for security.</p>
+<h2>Links to other sites</h2>
+<p>Booking, payment, store and social media links go to other companies, which have their own privacy policies.</p>
+<h2>See or delete your information</h2>
+<p>Contact ${who} and ask, or email <a href="${esc(report)}">hello@sogilex.com</a> and we'll pass it on.</p>
+<p class="s">This page covers this website only, not how ${who} handles information elsewhere.</p>
+</main></body></html>`;
+  return new Response(method === 'HEAD' ? null : html, { headers: { ...SITE_HEADERS, 'X-Robots-Tag': 'noindex', 'Cache-Control': 'public, max-age=300' } });
+}
+// An address this site doesn't have. Files (and the many bots asking for them) get a bare answer without any lookups.
+async function missing(env, slug, url, method) {
+  if (/\.[a-z0-9]{1,8}$/i.test(url.pathname) || url.pathname.startsWith('/.')) return new Response(method === 'HEAD' ? null : 'Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' } });
+  const site = await siteExists(env, slug);
+  if (!site) return notFound();
+  if (!site.live) return offline();
+  const res = page(404, 'Page not found', "This page doesn't exist, or it has moved.", url.origin + '/');
+  return method === 'HEAD' ? new Response(null, res) : res;
 }
 
 // ---------- small pages ----------
