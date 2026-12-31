@@ -182,7 +182,34 @@ div.f-photo.whole { display: flex; gap: var(--pg); height: auto; max-height: var
 .layout-block .f-photo.whole.pos-below { margin-inline: auto; }
 .f-ph { position: relative; overflow: hidden; min-width: 0; min-height: 0; }
 .f-ph img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+/* layout: Big photos (message on top, photos edge to edge in all the space left, the price in a bar) */
+.layout-photo .f-inner { height: auto; padding: 0; gap: 0; }
+.layout-photo .f-top { display: flex; flex-direction: column; gap: calc(12pt * var(--s)); padding: .5in .6in calc(18pt * var(--s)); }
+.layout-photo .f-photo { flex: 1 1 auto; height: auto; min-height: calc(2.7in * var(--s)); border-radius: 0; gap: calc(4pt * var(--s)); }
+.size-square.layout-photo .f-photo { min-height: calc(2.5in * var(--s)); }
+.layout-photo .f-bar { display: flex; align-items: center; justify-content: space-between; gap: calc(20pt * var(--s)); padding: calc(14pt * var(--s)) .6in; background: var(--f-accent); color: var(--f-on); }
+.layout-photo .f-bar .f-offer { color: inherit; flex: 0 1 auto; min-width: 0; font-size: calc(var(--osz, 60pt) * var(--s) * var(--f-hs)); }
+.layout-photo .f-bar-side { flex: 1 1 0; min-width: 40%; display: flex; flex-direction: column; gap: calc(4pt * var(--s)); }
+.layout-photo .f-offer + .f-bar-side { text-align: right; }
+.layout-photo .f-bar .f-info { gap: calc(2pt * var(--s)); }
+.layout-photo .f-bar .f-lab { display: none; }
+.layout-photo .f-bar .f-cta { align-self: auto; padding: 0; background: none; color: inherit; }
+.layout-photo .f-more { padding: calc(12pt * var(--s)) .6in 0; }
+.layout-photo .f-details { flex-direction: row; flex-wrap: wrap; gap: calc(3pt * var(--s)) calc(18pt * var(--s)); }
+.layout-photo .f-foot { border-top: 0; padding: calc(12pt * var(--s)) .6in calc(16pt * var(--s)); }
+.layout-photo .f-foot:not(.has-qr) .f-foot-text { flex-direction: row; flex-wrap: wrap; column-gap: calc(18pt * var(--s)); }
+.layout-photo .f-mark { margin: 0; padding-bottom: 8pt; }
+/* no photo yet: the message takes the space */
+.layout-photo:not(.has-photo) .f-top { flex: 1 1 auto; }
+.layout-photo:not(.has-photo) .f-hero { margin-block: auto; }
+.size-story.layout-photo .f-top { padding-top: .9in; }
 /* ===== end flyer page ===== */
+/* Makeover: the note to check what was read, beside the old picture */
+.f-check { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.f-check-old { width: 130px; max-height: 240px; object-fit: contain; border-radius: 8px; }
+.f-check-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; overflow-wrap: anywhere; }
+.f-check-text p, .f-check-text ul { margin: 0; }
+.f-check-text ul { padding-left: 18px; }
 /* Handwritten font for the page (outside the section Save image copies, so its own embedded copy is the one used) */
 @font-face { font-family: 'Caveat'; font-weight: 600; font-display: swap; src: url('fonts/caveat-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Caveat'; font-weight: 700; font-display: swap; src: url('fonts/caveat-latin-700-normal.woff2') format('woff2'); }
