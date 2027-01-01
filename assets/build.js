@@ -631,8 +631,9 @@
     // Edit words / Adjust photos open: the preview shows changes that aren't saved yet, so publishing now would put the
     // last SAVED version online (owner, 2026-11-30: filled-in placeholders "did not update on the website" after publishing).
     let unsaved = false; try { unsaved = handOn(); } catch { /* still starting up */ }
-    $('pub-go').disabled = unsaved || !(builtOk && lastBuildId) || (isLive && !ogChanged);
-    $('pub-go').textContent = unsaved ? 'Save your changes first' : ogChanged ? 'Update link preview' : isLive ? 'This version is live' : live ? 'Publish this version' : 'Publish this site';
+    const retry = isLive && photoRetry === lastBuildId; // it's live, but some photos didn't copy
+    $('pub-go').disabled = unsaved || !(builtOk && lastBuildId) || (isLive && !ogChanged && !retry);
+    $('pub-go').textContent = unsaved ? 'Save your changes first' : retry ? 'Try the photos again' : ogChanged ? 'Update link preview' : isLive ? 'This version is live' : live ? 'Publish this version' : 'Publish this site';
     showBlanks(isLive);
     $('pub-hint').textContent = unsaved ? `You're editing ${adj.on ? 'photos' : 'words'}. Press Save in the bar above the preview (or Cancel), then publish.`
       : !(builtOk && lastBuildId) ? 'Build a site first, then publish it here.'
@@ -748,6 +749,26 @@
     if (!res.ok) throw new Error(data.error || `Publishing failed (${res.status}).`);
     return data;
   }
+  // ---------- photos that would be missing from the live site ----------
+  // A photo removed from "Your photos" leaves an empty space where it was, unless the live site still has its copy.
+  // Evergreen's main picture went blank this way on 2026-11-24 with no warning, so publishing asks first.
+  async function photosGone(slug) {
+    const ids = window.SogilexPhotos ? SogilexPhotos.idsIn(html) : [];
+    if (!ids.length) return [];
+    let mine;
+    try { mine = new Set((await SogilexPhotos.list(db)).map((p) => p.id)); }
+    catch { throw new Error("Couldn't check your photos, so nothing was published. Check your connection and try again."); }
+    const gone = ids.filter((id) => !mine.has(id));
+    if (!gone.length) return [];
+    let have = [];
+    try { have = (await publishCall('/photo-check', { slug, ids: gone })).have || []; } catch { /* then assume there is no copy */ }
+    const imgs = [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('img')];
+    return gone.filter((id) => !have.includes(id)).map((id) => {
+      const img = imgs.find((i) => (i.getAttribute('src') || '').includes(id));
+      return img ? short(img.getAttribute('alt') || '') || 'a picture with no description' : 'a background picture';
+    });
+  }
+  let photoRetry = null; // the version that went live with photos that didn't copy: Publish stays on, to try again
   $('pub-slug').addEventListener('input', () => { const v = slugify($('pub-slug').value); if (v !== $('pub-slug').value) $('pub-slug').value = v; $('og-host').textContent = `${v || 'your-business'}.sogilex.net`; });
   $('pub-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -755,16 +776,31 @@
     const slugValue = slugify($('pub-slug').value);
     if (slugValue.length < 3) { st.textContent = 'Choose an address of at least 3 letters or numbers.'; st.classList.add('err'); $('pub-slug').focus(); return; }
     if (blanks.count && !confirm(`This version still shows ${blanks.count} ${blanks.count === 1 ? 'blank' : 'blanks'}, like ${blanks.names[0]}. Visitors will see ${blanks.count === 1 ? 'it' : 'them'} as written. Publish anyway?`)) return;
-    $('pub-go').disabled = true; st.textContent = 'Publishing…';
+    $('pub-go').disabled = true; st.textContent = 'Checking your photos…';
     try {
-      let out = await publishCall('/publish', { build_id: lastBuildId, slug: slugValue, preview: ogEffective() });
-      // Sites with many new photos are copied in rounds (at most 45 new photos each): keep going until all are there.
-      for (let round = 0; out.more && round < 4; round++) {
-        st.textContent = 'Copying the rest of your photos…';
-        out = await publishCall('/publish', { build_id: lastBuildId, slug: slugValue, preview: ogEffective() });
+      const gone = await photosGone(slugValue);
+      if (gone.length) {
+        const one = gone.length === 1;
+        const names = gone.slice(0, 3).map((n) => `• ${n}`).join('\n') + (gone.length > 3 ? `\n• and ${gone.length - 3} more` : '');
+        if (!confirm(`${one ? 'A photo' : `${gone.length} photos`} on this site ${one ? 'is' : 'are'} no longer in your photos:\n\n${names}\n\nVisitors will see an empty space there. To fix it, cancel and ask for another photo in the chat. Publish anyway?`)) { st.textContent = ''; refreshPublish(); return; }
       }
+      st.textContent = 'Publishing…';
+      const buildId = lastBuildId;
+      const body = { build_id: buildId, slug: slugValue, preview: ogEffective() };
+      let out = await publishCall('/publish', body);
+      // Sites with many new photos are copied in rounds (at most 45 new photos each), and photos that didn't copy are
+      // tried again after a short wait: keep going until all are there.
+      for (let round = 0; out.more && round < 5; round++) {
+        st.textContent = out.failed ? 'Trying some photos again…' : 'Copying the rest of your photos…';
+        if (out.failed) await new Promise((ok) => setTimeout(ok, 1500));
+        out = await publishCall('/publish', body);
+      }
+      photoRetry = out.more ? buildId : null;
       st.innerHTML = ''; st.append('Live at ', Object.assign(document.createElement('a'), { href: out.url, target: '_blank', rel: 'noopener', textContent: out.url }), '. It can take a minute to appear the very first time.');
-      st.classList.add('ok');
+      if (photoRetry) {
+        st.append(` But ${out.failed ? `${out.failed} ${out.failed === 1 ? "photo didn't" : "photos didn't"} copy` : "some photos didn't copy"}, so visitors see an empty space there. Press "Try the photos again".`);
+        st.classList.add('err');
+      } else st.classList.add('ok');
       await loadSite(); loadBuilds(false);
     } catch (err) { st.textContent = err.message; st.classList.add('err'); refreshPublish(); UP(err.message); }
   });

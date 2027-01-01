@@ -26,6 +26,12 @@ with Sogilex sign-in).
   `site-photos` bucket, stores it in KV as `photo:<name>:<id>` (list in `photos:<name>`), and points the page at
   `/photos/<id>.jpg`. Deleted or someone else's photos become a blank image. Republish drops copies no longer used;
   unpublish drops all. Incremental since 2026-11-23: photos already in `photos:<name>` are not copied again (a photo id's file never changes), so a republish costs a few KV writes; at most 45 NEW photos per publish (free Workers allow 50 outside requests per visit), and `/publish` answers `more: true` until all are copied (Build calls it again). Before this, every publish re-copied every photo (13 republishes of a 46-photo site used 525 of the 1,000 free daily KV writes on 2026-11-22) and a 40-photo cap left 6 of the photography site's 46 photos blank.
+- Missing photos (2027-01-01): before publishing, Build compares the page's photos with the owner's library. Any that
+  were removed are named in a question ("Publish anyway?"), unless `POST /photo-check {slug, ids}` says the site
+  already has its own copy (those stay on a republish). `/publish` also answers `failed` (photos on the page that should be there
+  but didn't copy; `more` is then true, so Build tries again, up to 6 calls in all) and `gone` (removed from the library).
+  If some still didn't copy, Build says how many and the button becomes "Try the photos again" (until the page is
+  reloaded). Worker and Build can go live in either order. Tests: `worker/publish-photos.test.mjs`.
 - Online menu photos (2026-11-20): the menu text holds photo ids (`hero`, `sections[].photo`). After a save that
   changes them, the Menus page calls `POST api.sogilex.net/menu-photos` with the owner's sign-in; the Worker reads
   their own `online_menus` row, copies up to 20 of their own photos to KV `mphoto:<name>:<id>` (list

@@ -414,14 +414,25 @@ async function api(req, env, url) {
       const pick = typeof result.preview === 'string' && UUID.test(result.preview) ? result.preview : null;
       // A renamed site starts with no photos at its new name, so drop the old name's copies first.
       if (result.old_slug) { await env.SITES.delete('site:' + result.old_slug); await dropPhotos(env, result.old_slug, []); await env.SITES.delete('logo:' + result.old_slug); }
-      const { html: withPhotos, kept, order, more } = await copyPhotos(env, token, result.slug, result.html, pick ? [pick] : []);
+      const { html: withPhotos, kept, order, more, failed, gone } = await copyPhotos(env, token, result.slug, result.html, pick ? [pick] : []);
       const hasLogo = await copyLogo(env, result.slug, result.logo);
       const og = linkPreview(result.slug, result.preview, kept, order, hasLogo);
       og.hours = result.hours || null; // business hours (028): used for Google's data only when the page shows them
       og.logo = hasLogo;
       const html = await prepare(withPhotos, result.slug, hasLogo, og);
       await env.SITES.put('site:' + result.slug, html);
-      return json({ slug: result.slug, url: `https://${result.slug}.${ROOT}/`, more: !!more });
+      return json({ slug: result.slug, url: `https://${result.slug}.${ROOT}/`, more: !!more, failed, gone });
+    }
+    // Before publishing, Build asks which of these photos this site already has a copy of: a photo removed from the
+    // owner's library stays on a site that has its copy. (Nothing private: the copies are public at /photos/<id>.jpg.)
+    if (url.pathname === '/photo-check') {
+      let body;
+      try { body = await req.json(); } catch { return json({ error: 'Send JSON.' }, 400); }
+      const slug = String((body && body.slug) || '');
+      if (!/^[a-z0-9-]{3,32}$/.test(slug) || !Array.isArray(body.ids)) return json({ error: 'Send a site name and photo ids.' }, 400);
+      let have = [];
+      try { have = JSON.parse((await env.SITES.get('photos:' + slug)) || '[]'); } catch { /* none */ }
+      return json({ have: body.ids.slice(0, 300).filter((id) => have.includes(id)) });
     }
     if (url.pathname === '/menu-photos') return json(await copyMenuPhotos(env, token));
     if (url.pathname === '/shop-photos') return json(await copyShopPhotos(env, token));
@@ -441,7 +452,8 @@ async function api(req, env, url) {
 // Build pages refer to photos as sogilex:photo:<id>. When a site is published, the photos it uses are read from
 // the owner's private Storage folder with their own sign-in, copied to KV ("photo:<site>:<id>") and the page is
 // pointed at /photos/<id>.jpg on the site's own address. "photos:<site>" lists them, so a republish or unpublish
-// can remove the ones no longer used. Photos that were deleted are left out (a blank image takes their place).
+// can remove the ones no longer used. Photos that were deleted are left out (a blank image takes their place): `gone`.
+// Photos that should be there but didn't copy this time are `failed`, and publish answers more: true so Build tries again.
 const PHOTO_TAG = /sogilex:photo:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;
 const BLANK_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 // A Worker on the free plan may make 50 outside requests per visit: publishing uses 2 (publish_site, site_photos) and one
@@ -459,12 +471,17 @@ async function copyPhotos(env, token, slug, html, extra) {
   const kept = want.filter((id) => old.includes(id));
   const need = want.filter((id) => !old.includes(id));
   const batch = need.slice(0, MAX_NEW_PHOTOS);
+  let gone = []; // no longer in the owner's photos: only known when the list itself could be read
   if (batch.length) {
-    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/site_photos?select=id,user_id&id=in.(${batch.join(',')})`, {
-      headers: { apikey: env.SUPABASE_KEY, Authorization: `Bearer ${token}` },
-    });
-    const rows = res.ok ? await res.json() : [];
-    await Promise.all(rows.map(async (r) => {
+    let rows = null;
+    try {
+      const res = await fetch(`${env.SUPABASE_URL}/rest/v1/site_photos?select=id,user_id&id=in.(${batch.join(',')})`, {
+        headers: { apikey: env.SUPABASE_KEY, Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) rows = await res.json();
+    } catch { /* counted as failed below */ }
+    if (rows) gone = batch.filter((id) => !rows.some((r) => r.id === id));
+    await Promise.all((rows || []).map(async (r) => { try {
       const file = await fetch(`${env.SUPABASE_URL}/storage/v1/object/authenticated/site-photos/${r.user_id}/${r.id}.jpg`, {
         headers: { apikey: env.SUPABASE_KEY, Authorization: `Bearer ${token}` },
       });
@@ -473,13 +490,15 @@ async function copyPhotos(env, token, slug, html, extra) {
       if (!bytes.byteLength || bytes.byteLength > 3 * 1024 * 1024) return;
       await env.SITES.put(`photo:${slug}:${r.id}`, bytes);
       kept.push(r.id);
-    }));
+    } catch { /* counted as failed below */ } }));
   }
-  const more = need.length > batch.length;
+  // Tried but not copied. Build calls publish again for these (each call has its own 50 requests), then tells the owner.
+  const failed = batch.filter((id) => !kept.includes(id) && !gone.includes(id) && order.includes(id));
+  const more = need.length > batch.length || failed.length > 0;
   await dropPhotos(env, slug, kept);
   const same = kept.length === old.length && kept.every((id) => old.includes(id));
   if (kept.length && !same) await env.SITES.put('photos:' + slug, JSON.stringify(kept));
-  return { html: html.replace(PHOTO_TAG, (_, id) => (kept.includes(id) ? `/photos/${id}.jpg` : BLANK_PNG)), kept, order, more };
+  return { html: html.replace(PHOTO_TAG, (_, id) => (kept.includes(id) ? `/photos/${id}.jpg` : BLANK_PNG)), kept, order, more, failed: failed.length, gone: gone.filter((id) => order.includes(id)).length };
 }
 
 // The picture for shared links: the chosen photo, the logo, or (automatic) the first photo on the page, else the
