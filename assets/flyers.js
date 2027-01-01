@@ -1,6 +1,6 @@
 // Sogilex Flyers (beta): a short form, a live preview that fits itself to the page, and autosave to the person's
-// Sogilex account (several flyers each). No AI: every word on the flyer is exactly what was typed, and anything left
-// blank is left off. Looks are curated (fonts x colours x layouts), the same approach as Menus.
+// Sogilex account (several flyers each). Every word on the flyer is exactly what was typed (or read off the person's own
+// old flyer, which they check: see "Makeover"), and anything left blank is left off. Looks are curated (fonts x colours x layouts), the same approach as Menus.
 // Sizes: US Letter and A4 for print (browser print dialog, Save as PDF), Square for social posts ("Save image").
 // The same engine runs Sogilex Posts (build.sogilex.com/posts/, <body data-tool="posts">): social media images in
 // square and story sizes, its own kinds of post and its own saved list (table posts).
@@ -32,7 +32,7 @@
     v: 1, starter: POSTS ? 'deal' : 'event', size: POSTS ? 'square' : 'letter', font: 'modern', palette: 'cream', layout: 'poster', showLogo: true, showBiz: true,
     kicker: '', headline: '', sub: '', offer: '', when: '', where: '', details: [''], pairs: [{ a: '', b: '' }], cta: '', fine: '',
     biz: { name: '', phone: '', website: '', address: '' }, qr: { url: '', label: '' }, caption: '', tone: 'friendly',
-    photos: [], photo: null, photoFit: 'whole', photoSize: 'auto', photoPos: 'below', photoArr: '',
+    photos: [], photo: null, photoFit: 'whole', photoSize: 'auto', photoPos: 'below', photoArr: '', chk: null,
   });
 
   // Same curated fonts and colours as Menus (every palette passes WCAG AA).
@@ -63,7 +63,7 @@
     ['mustard', 'Mustard', '#1C1A17', '#F4EFE6', '#B8B0A2', '#F2B705'],
     ['ketchup', 'Ketchup', '#FFF8EE', '#2A1712', '#6E5248', '#C8281E'],
   ];
-  const LAYOUTS = [['poster', 'Poster'], ['block', 'Color block'], ['left', 'Left-aligned']];
+  const LAYOUTS = [['poster', 'Poster'], ['block', 'Color block'], ['left', 'Left-aligned'], ['photo', 'Big photos']];
   const SIZES = POSTS ? ['square', 'story'] : ['letter', 'a4', 'square'];
   // Starters: a kind of flyer. They set a look and the example text in the empty boxes, never words on the flyer.
   // Optional: `labels` renames boxes for that kind, `hide` leaves boxes out (and off the image), `note` adds a rule,
@@ -140,6 +140,8 @@
     if (typeof out.photoArr !== 'string') out.photoArr = '';
     out.caption = typeof out.caption === 'string' ? out.caption.slice(0, 2200) : '';
     if (!CAPTION_TONES.some(([id]) => id === out.tone)) out.tone = 'friendly';
+    const strs = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 20) : []);
+    out.chk = out.chk && typeof out.chk === 'object' ? { key: String(out.chk.key || ''), left: strs(out.chk.left), unsure: strs(out.chk.unsure) } : null;
     return out;
   }
 
@@ -172,6 +174,8 @@
 
 
   // ---------- the flyer's photos: choose up to 4, put them in order, zoom and choose what shows ----------
+  // "Big photos" always fills its space, edge to edge; the other layouts follow the owner's choice.
+  const fitMode = () => (flyer.layout === 'photo' ? 'fill' : flyer.photoFit);
   const photoStyle = (x) => `object-position:${x.x}% ${x.y}%;transform:scale(${x.zoom / 100});transform-origin:${x.x}% ${x.y}%`;
   let adjusting = null; // index of the photo being adjusted
   // Arrangements by number of photos: [id, label]; the first is the default.
@@ -183,7 +187,7 @@
   // shape and the group is sized so nothing is cut off: the widest it can be without going taller than the box
   // (--H, set from the photo size). Widths come from the photos' real proportions, so no measuring is needed.
   function photoBlock(shown, alt) {
-    const n = shown.length; const arr = arrangement(n); const whole = flyer.photoFit === 'whole';
+    const n = shown.length; const arr = arrangement(n); const whole = fitMode() === 'whole';
     const G = 'var(--pg)';
     const cell = (x, i, extra) => h('div', { class: 'f-ph', 'data-i': String(i), style: extra || null },
       h('img', { src: x.url, alt: photoName(x.id) || alt || 'Photo', style: photoStyle(x) }));
@@ -239,14 +243,16 @@
     box.replaceChildren(...[chosen.length ? row : null, chosen.length ? photoSettings(chosen.length) : null, adjusting !== null && chosen[adjusting] ? adjustPanel(adjusting) : null, picks].filter(Boolean));
   }
   function photoSettings(n) {
+    const own = flyer.layout !== 'photo'; // "Big photos" sets the size and place itself
+    if (!own && !ARRANGE[n]) return null;
     const choice = (key, id, label) => h('button', { type: 'button', class: 'choice', 'aria-pressed': String((key === 'photoArr' ? arrangement(n) : flyer[key]) === id),
       onclick: () => { flyer[key] = id; changed(); paintPhotoPicker(); } }, label);
     const group = (label, key, opts) => h('div', { class: 'f-set' }, h('div', { class: 'choice-label', text: label }), h('div', { class: 'choices' }, opts.map(([id, l]) => choice(key, id, l))));
     return h('div', { class: 'f-sets' },
-      group('Show', 'photoFit', [['whole', 'Whole photos'], ['fill', 'Fill the space (crops edges)']]),
+      own ? group('Show', 'photoFit', [['whole', 'Whole photos'], ['fill', 'Fill the space (crops edges)']]) : null,
       ARRANGE[n] ? group('Arrange', 'photoArr', ARRANGE[n]) : null,
-      group('Size', 'photoSize', [['auto', 'Auto (fills free space)'], ['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]),
-      group('Where', 'photoPos', [['above', 'Above the headline'], ['below', 'Below the headline'], ['bottom', 'At the bottom']]));
+      own && group('Size', 'photoSize', [['auto', 'Auto (fills free space)'], ['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]),
+      own && group('Where', 'photoPos', [['above', 'Above the headline'], ['below', 'Below the headline'], ['bottom', 'At the bottom']]));
   }
   function movePhoto(i, d) {
     const a = flyer.photos; [a[i], a[i + d]] = [a[i + d], a[i]];
@@ -258,7 +264,7 @@
   function adjustPanel(i) {
     const x = flyer.photos[i];
     const slot = $('sheets') && $('sheets').querySelector(`.f-ph[data-i="${i}"]`);
-    const ratio = flyer.photoFit === 'whole' ? ratioOf(x.id) : slot && slot.offsetHeight ? slot.offsetWidth / slot.offsetHeight : 4 / 3;
+    const ratio = fitMode() === 'whole' ? ratioOf(x.id) : slot && slot.offsetHeight ? slot.offsetWidth / slot.offsetHeight : 4 / 3;
     const img = h('img', { src: photoUrl(x.id) || '', alt: '', draggable: 'false', style: photoStyle(x) });
     const frame = h('div', { class: 'f-adj-frame', tabindex: '0', role: 'application', 'aria-label': 'Drag the photo, or use the arrow keys, to choose what shows', style: `aspect-ratio:${ratio.toFixed(3)}` }, img);
     const zoom = h('input', { type: 'range', class: 'f-adj-zoom', min: '100', max: '300', step: '5', value: String(x.zoom), 'aria-label': 'Zoom' });
@@ -452,6 +458,118 @@
       status);
   }
 
+  // ---------- Makeover: read the words off an old flyer (Edge Function read-flyer) ----------
+  // Fills the boxes of a new flyer or post from a picture of an old one. Its pictures are never reused: they are often
+  // what looked wrong. `flyer.chk` stays on (and is saved) until the owner says the facts match.
+  const MAKEOVER_URL = `${SUPABASE_URL}/functions/v1/read-flyer`;
+  const MAKEOVER_LABEL = `Upload my old ${NOUN}`;
+  let makingOver = false; let makeoverSaid = ''; let makeoverErr = false;
+  const oldPictures = {}; // the old flyer's picture, only in this tab, to compare with: { [chk.key]: data URL }
+  async function fileForMakeover(file) {
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+      if (file.size > 8 * 1024 * 1024) throw new Error('That PDF is over 8 MB. Try a picture of the flyer instead.');
+      return { type: 'application/pdf', data: (await toDataUrl(file)).split(',')[1] };
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image(); img.src = url;
+      try { await img.decode(); } catch { throw new Error("That picture couldn't be opened here. Try saving it as a JPG."); }
+      const scale = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * scale)); c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+      const picture = c.toDataURL('image/jpeg', 0.88);
+      return { type: 'image/jpeg', data: picture.split(',')[1], picture };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function makeover(file) {
+    if (makingOver || !file) return;
+    // The form can be redrawn while this runs, so the button and message are looked up each time.
+    const say = (text, err) => {
+      makeoverSaid = text; makeoverErr = !!err;
+      const st = $('f-mk-status'); if (st) { st.textContent = text; st.classList.toggle('err', !!err); }
+      const btn = $('f-mk-btn'); if (btn) { btn.disabled = makingOver; btn.textContent = makingOver ? `Reading your ${NOUN}…` : MAKEOVER_LABEL; }
+    };
+    makingOver = true; say('Opening it…');
+    try {
+      const { picture, ...payload } = await fileForMakeover(file);
+      const s = await session();
+      if (!s) throw new Error('Your sign-in has expired. Sign in again.');
+      say(`Reading the words on your ${NOUN}. This usually takes under a minute.`);
+      const res = await fetch(MAKEOVER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s.access_token}`, apikey: PUBLISHABLE_KEY },
+        body: JSON.stringify({ tool: TABLE, file: payload }),
+        signal: AbortSignal.timeout(150000),
+      });
+      const text = await res.text(); // small: a few pings and one answer
+      if (!res.ok) {
+        let m = `That didn't work (${res.status}). Please try again.`;
+        try { m = JSON.parse(text).error || m; } catch { /* not JSON */ }
+        throw new Error(m);
+      }
+      let answer = null;
+      for (const ln of text.split('\n')) { try { const m = JSON.parse(ln); if (m.t === 'done' || m.t === 'error') answer = m; } catch { /* a cut-off line */ } }
+      if (!answer) throw new Error('The connection dropped before it was read. Please try again.');
+      if (answer.t === 'error') throw new Error(answer.message);
+      await applyMakeover(answer, picture);
+      makingOver = false; say('');
+    } catch (e) {
+      const m = e && e.name === 'TimeoutError' ? 'That took too long. Please try again.' : e instanceof TypeError ? "Couldn't connect. Check your connection and try again." : (e && e.message) || "That didn't work. Please try again.";
+      makingOver = false; say(m, true); UP(m);
+    }
+  }
+  async function applyMakeover(answer, picture) {
+    const f = answer.flyer;
+    // Never over someone's work: anything already on the page stays saved, and this goes on a new one.
+    if (flyerId || flyer.headline.trim()) await newFlyer();
+    for (const k of ['headline', 'kicker', 'sub', 'offer', 'when', 'where', 'cta', 'fine']) flyer[k] = f[k] || '';
+    flyer.details = f.details && f.details.length ? f.details : [''];
+    // The owner's saved business details win; the old flyer only fills blanks. Any difference is pointed out.
+    const unsure = [...(answer.unsure || [])];
+    const same = (a, b) => a.toLowerCase().replace(/[^a-z0-9]/g, '') === b.toLowerCase().replace(/[^a-z0-9]/g, '');
+    for (const [k, what] of [['name', 'business name'], ['phone', 'phone'], ['website', 'website'], ['address', 'address']]) {
+      const read = (f.biz && f.biz[k]) || ''; const own = (flyer.biz[k] || '').trim();
+      if (!own) flyer.biz[k] = read;
+      else if (read && !same(own, read)) unsure.push(`The old one says "${read}" for the ${what}; yours says "${own}", so that was kept.`);
+    }
+    // A kind that hides a box we have words for would lose them: use the kind that shows everything.
+    let kind = STARTERS[f.kind] ? f.kind : POSTS ? 'deal' : 'event';
+    if ((STARTERS[kind].hide || []).some((k) => (k === 'details' ? flyer.details.some((d) => d.trim()) : flyer[k]))) kind = POSTS ? 'deal' : 'event';
+    flyer.starter = kind; Object.assign(flyer, STARTERS[kind].look);
+    if (!['review', 'announce', 'notice'].includes(kind)) flyer.layout = 'photo';
+    const key = String(Date.now());
+    if (picture) oldPictures[key] = picture;
+    flyer.chk = { key, left: answer.left_out || [], unsure };
+    flyer = normalize(flyer);
+    changed(true);
+    const box = $('f-check'); if (box) { box.focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' }); }
+  }
+  function makeoverGroup() {
+    const input = h('input', { type: 'file', id: 'f-mk-file', accept: 'image/*,application/pdf', hidden: true, onchange: () => { const f = input.files[0]; input.value = ''; makeover(f); } });
+    return h('div', { class: 'mgroup mread' },
+      h('h3', { text: `Give an old ${NOUN} a makeover` }),
+      h('p', { class: 'mhint', text: `Upload one you already have (a picture, a screenshot or a PDF). Sogilex reads the words and sets them in a clean design. Its pictures aren't reused: you add real photos of your own. The upload isn't kept.` }),
+      h('button', { type: 'button', class: 'btn mread-btn', id: 'f-mk-btn', disabled: makingOver ? true : null, text: makingOver ? `Reading your ${NOUN}…` : MAKEOVER_LABEL, onclick: () => input.click() }),
+      input,
+      h('p', { class: 'mhint mread-status' + (makeoverErr ? ' err' : ''), id: 'f-mk-status', role: 'status', 'aria-live': 'polite', text: makeoverSaid }));
+  }
+  // Shown until the owner confirms the facts: what was read, next to the old picture.
+  function checkGroup() {
+    const c = flyer.chk;
+    if (!c) return null;
+    const facts = [['Price or deal', flyer.offer], ['When', flyer.when], ['Where', flyer.where], ['Phone', flyer.biz.phone], ['Website', flyer.biz.website], ['Address', flyer.biz.address], ['Fine print', flyer.fine]].filter(([, v]) => (v || '').trim());
+    return h('div', { class: 'mcheck f-check', id: 'f-check', tabindex: '-1', role: 'group', 'aria-label': `Check this ${NOUN}` },
+      oldPictures[c.key] ? h('img', { class: 'f-check-old', src: oldPictures[c.key], alt: `Your old ${NOUN}` }) : null,
+      h('div', { class: 'f-check-text' },
+        h('p', {}, h('strong', { text: `Check this against your old ${NOUN} before you use it.` })),
+        facts.length ? h('ul', {}, facts.map(([l, v]) => h('li', { text: `${l}: ${v}` }))) : null,
+        c.left.length ? h('p', {}, h('strong', { text: 'Left off: ' }), c.left.join(' · ')) : null,
+        c.unsure.length ? h('p', {}, h('strong', { text: 'Not sure about: ' }), c.unsure.join(' · ')) : null,
+        flyer.photos.length ? null : h('p', { text: 'Next: add a real photo under Photos. A phone picture of the actual dish or place beats a made-up one.' }),
+        h('button', { type: 'button', class: 'iconbtn', text: 'It all matches', onclick: () => { delete oldPictures[c.key]; flyer.chk = null; changed(true); } })));
+  }
+
   // ---------- the editor ----------
   const titleOf = (d) => (d.headline || '').trim() || `Untitled ${NOUN}`;
   function listGroup() {
@@ -473,7 +591,9 @@
     root.replaceChildren();
     const wrap = h('div', { class: 'mfields' });
     const ht = hint();
+    wrap.append(checkGroup() || '');
     wrap.append(listGroup() || '');
+    if (uid) wrap.append(makeoverGroup());
 
     wrap.append(h('div', { class: 'mgroup' },
       h('h3', { text: `What kind of ${NOUN}?` }),
@@ -623,6 +743,8 @@
     page.style.setProperty('--f-muted', muted); page.style.setProperty('--f-accent', accent);
     page.style.setProperty('--f-on', onAccent(accent, ink, bg));
     page.style.setProperty('--hsz', headSize() + 'pt');
+    const on = flyer.offer.trim().length; // the price bar ("Big photos"): short prices print big
+    page.style.setProperty('--osz', (on <= 7 ? 62 : on <= 12 ? 46 : on <= 20 ? 34 : 26) + 'pt');
     const b = flyer.biz;
     const logo = kit.logo && flyer.showLogo ? h('img', { class: 'f-logo', src: kit.logo, alt: (t(b.name) || 'Business') + ' logo' }) : null;
     const brandKids = [logo ? (flyer.layout === 'block' ? h('span', { class: 'f-logo-tile' }, logo) : logo) : null,
@@ -661,10 +783,17 @@
     if (photo) page.classList.add('has-photo', 'photo-' + flyer.photoPos);
     // Where the photos go: above the headline, right below it (the classic spot), or at the bottom.
     const pos = flyer.photoPos;
-    if (flyer.layout === 'block') inner.append(h('div', { class: 'f-band' }, brand, pos === 'above' ? photo : null, hero), pos === 'below' && photo ? photo : '');
+    if (flyer.layout === 'photo') { // message, photos edge to edge, then a bar with the price and the facts
+      const side = h('div', { class: 'f-bar-side' }, info, cta);
+      inner.append(h('div', { class: 'f-top' }, brand, hero), photo || '');
+      if (offer || side.childNodes.length) inner.append(h('div', { class: 'f-bar' }, offer, side.childNodes.length ? side : null));
+      if (details || pairs) inner.append(h('div', { class: 'f-more' }, details, pairs));
+    } else if (flyer.layout === 'block') inner.append(h('div', { class: 'f-band' }, brand, pos === 'above' ? photo : null, hero), pos === 'below' && photo ? photo : '');
     else { if (brand) inner.append(brand); mid.append(...(pos === 'above' ? [photo, hero] : pos === 'below' ? [hero, photo] : [hero]).filter(Boolean)); }
-    mid.append(...[offer, info, details, pairs, cta, pos === 'bottom' ? photo : null].filter(Boolean));
-    inner.append(mid);
+    if (flyer.layout !== 'photo') {
+      mid.append(...[offer, info, details, pairs, cta, pos === 'bottom' ? photo : null].filter(Boolean));
+      inner.append(mid);
+    }
     if (foot) inner.append(foot);
     if (TRIAL()) inner.append(h('p', { class: 'f-mark', text: SogilexUpgrade.MARK }));
     page.append(inner);
